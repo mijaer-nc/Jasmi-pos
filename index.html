@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8"><title>Punto de Venta Jasmi</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1e3a5f">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icono.svg">
+<style>
+body{font-family:Arial;margin:0;background:#f2f2f2}
+nav{background:#1e3a5f;padding:10px;color:#fff}nav button{margin-right:6px}
+section{display:none;padding:15px}section.on{display:block}
+input,button,select{font-size:16px;padding:6px;margin:3px}
+table{width:100%;border-collapse:collapse;background:#fff}
+td,th{border:1px solid #ccc;padding:6px}
+#total{font-size:32px;font-weight:bold}
+.bajo{background:#ffd6d6}
+.caja{background:#fff;padding:10px;margin:10px 0;border-radius:6px}
+.fila{display:flex;align-items:center;margin:4px 0}
+.et{width:110px;font-size:14px}
+.barra{background:#2e86de;height:22px;border-radius:3px;margin-right:6px;min-width:2px}
+#ticket{display:none}
+@media print{body *{visibility:hidden}#ticket,#ticket *{visibility:visible}#ticket{display:block;position:absolute;top:0;left:0;width:58mm;font-size:12px}}
+</style></head><body>
+<nav>
+<button onclick="ver('venta')">Vender</button>
+<button onclick="ver('inv')">Inventario</button>
+<button onclick="ver('hist')">Reporte del día</button>
+<button onclick="respaldar()">Respaldar</button>
+<label>Restaurar <input type="file" onchange="restaurar(this)"></label>
+<label> | Tipo de cambio C$ por US$1: <input id="tc" type="number" step="0.01" style="width:90px" onchange="tc=+this.value;localStorage.tc=tc;pintarCarrito()"></label>
+</nav>
+
+<section id="venta" class="on">
+<input id="scan" placeholder="Escanea o escribe el código" autofocus onkeydown="if(event.key==='Enter')agregar(this.value)">
+<table><thead><tr><th>Producto</th><th>Precio</th><th>Cant.</th><th>Subtotal</th><th></th></tr></thead><tbody id="carrito"></tbody></table>
+<p>Total: <span id="total">C$0.00</span> <span id="totalUsd"></span></p>
+<select id="mon"><option value="NIO">Paga en Córdobas</option><option value="USD">Paga en Dólares</option></select>
+<input id="pago" type="number" placeholder="Paga con">
+<button onclick="cobrar()">COBRAR</button>
+<button onclick="carrito=[];pintarCarrito()">Cancelar</button>
+</section>
+
+<section id="inv">
+<h3>Agregar / editar producto (precios en Córdobas)</h3>
+<input id="pCod" placeholder="Código de barras">
+<input id="pNom" placeholder="Nombre">
+<input id="pPre" type="number" placeholder="Precio venta C$">
+<input id="pSto" type="number" placeholder="Existencia">
+<input id="pMin" type="number" placeholder="Mínimo">
+<button onclick="guardarProd()">Guardar</button>
+<input id="buscar" placeholder="Buscar..." oninput="pintarInv()">
+<table><thead><tr><th>Código</th><th>Nombre</th><th>Precio</th><th>Existencia</th><th></th></tr></thead><tbody id="tInv"></tbody></table>
+</section>
+
+<section id="hist">
+<div class="caja" id="resumen"></div>
+<div class="caja"><h3>Ventas por hora (hoy)</h3><div id="gHora"></div></div>
+<div class="caja"><h3>Últimos 7 días</h3><div id="gDias"></div></div>
+<div class="caja"><h3>Productos más vendidos hoy</h3><div id="gTop"></div></div>
+<h3>Ventas de hoy</h3>
+<table><thead><tr><th>Hora</th><th>Artículos</th><th>Total</th><th>Pagó</th><th>Cambio</th></tr></thead><tbody id="tHist"></tbody></table>
+</section>
+
+<div id="ticket"></div>
+
+<script>
+let prods=JSON.parse(localStorage.prods||'{}');
+let ventas=JSON.parse(localStorage.ventas||'[]');
+let tc=+localStorage.tc||36.6;
+let carrito=[];
+const $=id=>document.getElementById(id);
+const m=n=>'C$'+Number(n).toFixed(2);
+const d=n=>'US$'+Number(n).toFixed(2);
+$('tc').value=tc;
+function save(){localStorage.prods=JSON.stringify(prods);localStorage.ventas=JSON.stringify(ventas)}
+function ver(s){document.querySelectorAll('section').forEach(x=>x.classList.remove('on'));$(s).classList.add('on');if(s==='inv')pintarInv();if(s==='hist')pintarHist();if(s==='venta')$('scan').focus()}
+
+function agregar(cod){cod=cod.trim();$('scan').value='';if(!cod)return;
+ const p=prods[cod];if(!p){alert('Producto no registrado');return}
+ const it=carrito.find(x=>x.cod===cod);
+ if(it)it.cant++;else carrito.push({cod,nom:p.nom,pre:p.pre,cant:1});
+ pintarCarrito()}
+function pintarCarrito(){let t=0;
+ $('carrito').innerHTML=carrito.map((x,i)=>{t+=x.pre*x.cant;
+  return `<tr><td>${x.nom}</td><td>${m(x.pre)}</td><td><input type=number value=${x.cant} style=width:60px onchange="carrito[${i}].cant=+this.value;pintarCarrito()"></td><td>${m(x.pre*x.cant)}</td><td><button onclick="carrito.splice(${i},1);pintarCarrito()">X</button></td></tr>`}).join('');
+ $('total').textContent=m(t);$('totalUsd').textContent=' = '+d(t/tc);$('scan').focus();return t}
+function cobrar(){if(!carrito.length)return;
+ const total=carrito.reduce((a,x)=>a+x.pre*x.cant,0);
+ const mon=$('mon').value;
+ let pago=+$('pago').value;
+ if(!pago)pago=mon==='USD'?total/tc:total;
+ const pagoC=mon==='USD'?pago*tc:pago;
+ if(pagoC<total-0.01){alert('Pago insuficiente');return}
+ const cambio=pagoC-total;
+ carrito.forEach(x=>prods[x.cod].sto-=x.cant);
+ const v={ts:Date.now(),fecha:new Date().toLocaleString(),items:carrito,total,moneda:mon,pago,tc,cambio};
+ ventas.push(v);save();
+ const pagoTxt=mon==='USD'?d(pago)+' (TC '+tc+')':m(pago);
+ $('ticket').innerHTML=`<b>Jasmi</b><br>${v.fecha}<hr>`+carrito.map(x=>`${x.cant} ${x.nom} ${m(x.pre*x.cant)}`).join('<br>')+`<hr>TOTAL ${m(total)} / ${d(total/tc)}<br>PAGO ${pagoTxt}<br>CAMBIO ${m(cambio)}<br>¡Gracias por su compra!`;
+ alert('Cambio: '+m(cambio));window.print();
+ carrito=[];$('pago').value='';$('mon').value='NIO';pintarCarrito()}
+
+function guardarProd(){const cod=$('pCod').value.trim();if(!cod||!$('pNom').value)return alert('Falta código o nombre');
+ prods[cod]={nom:$('pNom').value,pre:+$('pPre').value,sto:+$('pSto').value,min:+$('pMin').value||0};
+ save();['pCod','pNom','pPre','pSto','pMin'].forEach(i=>$(i).value='');pintarInv();$('pCod').focus()}
+function editar(c){const p=prods[c];$('pCod').value=c;$('pNom').value=p.nom;$('pPre').value=p.pre;$('pSto').value=p.sto;$('pMin').value=p.min}
+function borrar(c){if(confirm('¿Borrar '+prods[c].nom+'?')){delete prods[c];save();pintarInv()}}
+function pintarInv(){const q=$('buscar').value.toLowerCase();
+ $('tInv').innerHTML=Object.entries(prods).filter(([c,p])=>(c+p.nom).toLowerCase().includes(q)).map(([c,p])=>`<tr class="${p.sto<=p.min?'bajo':''}"><td>${c}</td><td>${p.nom}</td><td>${m(p.pre)}</td><td>${p.sto}</td><td><button onclick="editar('${c}')">Editar</button><button onclick="borrar('${c}')">Borrar</button></td></tr>`).join('')}
+
+function barras(id,datos){const max=Math.max(1,...datos.map(x=>x.val));
+ $(id).innerHTML=datos.length?datos.map(x=>`<div class=fila><span class=et>${x.et}</span><div class=barra style="width:${x.val/max*60}%"></div><span>${x.txt||m(x.val)}</span></div>`).join(''):'Sin ventas todavía'}
+function mismoDia(ts,f){return new Date(ts).toDateString()===f.toDateString()}
+function pintarHist(){const hoy=new Date();
+ const vh=ventas.filter(v=>v.ts&&mismoDia(v.ts,hoy));
+ const tot=vh.reduce((a,v)=>a+v.total,0);
+ const cord=vh.reduce((a,v)=>a+(v.moneda==='USD'?0:v.pago),0)-vh.reduce((a,v)=>a+(v.cambio||0),0);
+ const usd=vh.reduce((a,v)=>a+(v.moneda==='USD'?v.pago:0),0);
+ $('resumen').innerHTML=`<h2>Corte de hoy: ${m(tot)}</h2>Ventas realizadas: ${vh.length}<br>Ticket promedio: ${m(vh.length?tot/vh.length:0)}<br>Efectivo en córdobas en caja: <b>${m(cord)}</b><br>Dólares recibidos: <b>${d(usd)}</b>`;
+ const horas={};vh.forEach(v=>{const h=new Date(v.ts).getHours();horas[h]=(horas[h]||0)+v.total});
+ barras('gHora',Object.keys(horas).sort((a,b)=>a-b).map(h=>({et:h+':00',val:horas[h]})));
+ const dias=[];for(let i=6;i>=0;i--){const f=new Date();f.setDate(f.getDate()-i);
+  dias.push({et:f.toLocaleDateString('es',{weekday:'short',day:'numeric'}),val:ventas.filter(v=>v.ts&&mismoDia(v.ts,f)).reduce((a,v)=>a+v.total,0)})}
+ barras('gDias',dias);
+ const top={};vh.forEach(v=>v.items.forEach(x=>top[x.nom]=(top[x.nom]||0)+x.cant));
+ barras('gTop',Object.entries(top).sort((a,b)=>b[1]-a[1]).slice(0,5).map(([n,c])=>({et:n,val:c,txt:c+' unid.'})));
+ $('tHist').innerHTML=vh.slice().reverse().map(v=>`<tr><td>${new Date(v.ts).toLocaleTimeString()}</td><td>${v.items.reduce((a,x)=>a+x.cant,0)}</td><td>${m(v.total)}</td><td>${v.moneda==='USD'?d(v.pago):m(v.pago)}</td><td>${m(v.cambio||0)}</td></tr>`).join('')}
+
+function respaldar(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({prods,ventas,tc})]));a.download='respaldo_jasmi_'+new Date().toISOString().slice(0,10)+'.json';a.click()}
+function restaurar(inp){const r=new FileReader();r.onload=()=>{const x=JSON.parse(r.result);prods=x.prods;ventas=x.ventas;if(x.tc){tc=x.tc;localStorage.tc=tc;$('tc').value=tc}save();alert('Datos restaurados');pintarInv()};r.readAsText(inp.files[0])}
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+</script></body></html>
