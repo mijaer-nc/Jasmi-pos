@@ -1,0 +1,12 @@
+{
+  "name": "Punto de Venta Jasmi",
+  "short_name": "Jasmi",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#1e3a5f",
+  "theme_color": "#1e3a5f",
+  "icons": [
+    {"src": "icono.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any"}
+  ]
+}
